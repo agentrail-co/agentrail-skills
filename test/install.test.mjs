@@ -141,7 +141,7 @@ test('uninstall and update honor --scope, --agent and --skill filters', async ()
 
   const dryUpdate = await run(box, ['update', '--skill', 'agentrail-check-readiness', '--scope', 'project', '--agent', 'codex', '--dry-run']);
   assert.equal(dryUpdate.code, 0, dryUpdate.stderr);
-  assert.match(dryUpdate.stdout, /\.agents\/skills\/agentrail-check-readiness/);
+  assert.match(dryUpdate.stdout, /\.agents[\\/]skills[\\/]agentrail-check-readiness/);
   assert.doesNotMatch(dryUpdate.stdout, /\.claude/);
   assert.doesNotMatch(dryUpdate.stdout, /agentrail-getting-started/);
 
