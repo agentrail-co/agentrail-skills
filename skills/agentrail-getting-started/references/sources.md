@@ -22,7 +22,7 @@ run JavaScript, and the checklist flags that (`browser_only`).
 
 1. In <https://app.agentrail.co>, open **Journeys** and select **Set up**, then
    choose **Edge**, **Browser script** or **Your servers**. (Or, in **Settings ·
-   Journeys**, select **Add source**.)
+   Sources**, select **Add source**.)
 2. Enter a **Name**, such as "Docs edge" or "API servers", and select **Create
    source**.
 3. What it shows next:
@@ -71,8 +71,8 @@ differs from this table, use the web app's.
    request a page or an endpoint it serves. A local run sends events too.
 2. Read the checklist. The step moves from `waiting` to `done` once the first
    event arrives, usually within a minute.
-3. Or, in the web app: **Settings · Journeys**, **Refresh sources**. The source
-   shows **Events received** and a **Last event** time.
+3. Or, in the web app: return to **Settings · Sources** to refresh the list.
+   The source shows **Events received** and a **Last event** time.
 
 Still `waiting` after a request? See "Source stays waiting" in
 [troubleshooting.md](troubleshooting.md).

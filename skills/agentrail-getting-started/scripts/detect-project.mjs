@@ -6,7 +6,7 @@
 //
 // Usage: node detect-project.mjs [project directory]
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(process.argv[2] ?? '.');
@@ -148,7 +148,7 @@ if (llms.length > 0) result.notes.push(`llms.txt: ${llms.join(', ')}`);
 
 // Monorepos: list workspaces so the agent can look inside them
 const workspaceDirs = ['apps', 'packages', 'services']
-  .filter(has)
+  .filter((dir) => statSync(join(root, dir), { throwIfNoEntry: false })?.isDirectory())
   .flatMap((dir) =>
     readdirSync(join(root, dir), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
@@ -167,7 +167,8 @@ for (const key of ['languages', 'frameworks', 'hosting', 'mcpServer', 'cli', 'ag
 result.suggest = {
   edge: result.hosting.includes('cloudflare-workers')
     ? 'cloudflare-workers'
-    : result.hosting.includes('vercel') || result.frameworks.includes('nextjs')
+    : result.hosting.includes('vercel') ||
+        (result.frameworks.includes('nextjs') && result.hosting.length === 0)
       ? 'vercel'
       : 'ask where the site is hosted',
   serverSdk: result.languages.filter((language) =>

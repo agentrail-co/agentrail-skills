@@ -35,13 +35,22 @@ one, and which agents (it finds the ones on your computer). It shows what it
 will write, installs, checks every file, and tells you how to start the skill
 in each agent. It needs Node.js 20 or later, copies files only, and sends
 nothing anywhere. `@latest` makes npx fetch the newest release instead of
-reusing a copy it ran before. Every release on
+reusing a copy it ran before. Every release from `0.1.0` onward on
 [npm](https://www.npmjs.com/package/agentrail-skills) is built by this
 repository's release workflow and carries signed provenance.
+
+If an AI agent or script runs the installer non-interactively, pass both `npx -y`
+(to skip npm's download prompt) and `--yes` (to skip the installer's prompts):
+
+```sh
+npx -y agentrail-skills@latest install --skill all --agent detected --yes
+```
 
 Then open your agent in your project and say:
 
 > Set up Agentrail
+
+(In Codex, you can also invoke `$agentrail-getting-started` directly.)
 
 ## Check any site's agent readiness
 
@@ -54,12 +63,14 @@ checks that lost points. It uses Agentrail's public API, so it needs no
 Agentrail account, login or API key.
 
 ```sh
-npx agentrail-skills@latest install --skill agentrail-check-readiness
+npx -y agentrail-skills@latest install --skill agentrail-check-readiness --yes
 ```
 
 Then say:
 
 > Check how agent-ready example.com is
+
+(In Codex, you can also invoke `$agentrail-check-readiness` directly.)
 
 ## Skills
 
@@ -67,8 +78,8 @@ Then say:
 
 | Skill | What it does | Version |
 | ----- | ------------ | ------- |
-| [`agentrail-getting-started`](skills/agentrail-getting-started/SKILL.md) **Start here** | Sets up Agentrail end to end, one step at a time, and proves each step works, so the person never has to work out what comes next. | 0.1.0 |
-| [`agentrail-check-readiness`](skills/agentrail-check-readiness/SKILL.md) | Checks how ready any website, MCP server or MCP App is for AI agents with Agentrail's free agent readiness checker, the same scan as agentrail.co/agent-readiness/checker. | 0.1.0 |
+| [`agentrail-getting-started`](skills/agentrail-getting-started/SKILL.md) **Start here** | Sets up Agentrail end to end, one step at a time, and proves each step works, so the person never has to work out what comes next. | 0.2.0 |
+| [`agentrail-check-readiness`](skills/agentrail-check-readiness/SKILL.md) | Checks how ready any website, MCP server or MCP App is for AI agents with Agentrail's free agent readiness checker, the same scan as agentrail.co/agent-readiness/checker. | 0.2.0 |
 
 <!-- skills-table:end -->
 
@@ -79,12 +90,12 @@ be added here. Each one stands alone.
 
 | Where                         | How                                                                                                         |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Any agent, without questions  | `npx agentrail-skills@latest install --agent detected --yes`                                                |
+| Any agent, without questions  | `npx -y agentrail-skills@latest install --skill all --agent detected --yes` (defaults to recommended skill only without `--skill all`; falls back to Claude Code + Codex if no agent is detected) |
 | Unreleased changes on `main`  | `npx github:agentrail-co/agentrail-skills` (needs git)                                                      |
-| Claude Code plugin            | `/plugin marketplace add agentrail-co/agentrail-skills`, then `/plugin install agentrail-getting-started@agentrail-skills` |
-| The `skills` CLI              | `npx skills add agentrail-co/agentrail-skills`                                                              |
-| Claude.ai or Claude Desktop   | Download [`agentrail-getting-started.zip`](https://github.com/agentrail-co/agentrail-skills/releases/latest/download/agentrail-getting-started.zip) and upload it under **Customize › Skills**. Code execution must be on. |
-| By hand                       | Copy `skills/agentrail-getting-started` into one of the folders below.                                      |
+| Claude Code plugin            | `/plugin marketplace add agentrail-co/agentrail-skills`, then `/plugin install agentrail-getting-started@agentrail-skills` or `/plugin install agentrail-check-readiness@agentrail-skills` |
+| The `skills` CLI              | `npx -y skills add agentrail-co/agentrail-skills` (installs both skills into `.agents/skills` in this project; managed by `skills`, not `agentrail-skills update`) |
+| Claude.ai or Claude Desktop   | Download [`agentrail-getting-started.zip`](https://github.com/agentrail-co/agentrail-skills/releases/latest/download/agentrail-getting-started.zip) or [`agentrail-check-readiness.zip`](https://github.com/agentrail-co/agentrail-skills/releases/latest/download/agentrail-check-readiness.zip) and upload under **Customize › Skills**. Code execution must be on. |
+| By hand                       | Copy `skills/agentrail-getting-started` or `skills/agentrail-check-readiness` into one of the folders below. |
 
 Agents with their own skill installers (Codex's `$skill-installer`, Gemini
 CLI's `gemini skills install`, the GitHub CLI's `gh skill install`, Amp's
@@ -93,17 +104,17 @@ CLI's `gemini skills install`, the GitHub CLI's `gh skill install`, Amp's
 
 ## Where skills go
 
-| Agent                                                                 | Every project            | One project         |
-| --------------------------------------------------------------------- | ------------------------ | ------------------- |
-| Claude Code                                                           | `~/.claude/skills`       | `.claude/skills`    |
-| Codex, Cursor, GitHub Copilot, Gemini CLI, Windsurf, OpenCode, Goose, Amp | `~/.agents/skills`   | `.agents/skills`    |
-| Cline                                                                 | `~/.cline/skills`        | `.cline/skills`     |
-| Kiro                                                                  | `~/.kiro/skills`         | `.kiro/skills`      |
+| Agent                                                                                | Every project            | One project         |
+| ------------------------------------------------------------------------------------ | ------------------------ | ------------------- |
+| Claude Code                                                                          | `~/.claude/skills`       | `.claude/skills`    |
+| Codex, Antigravity, Cursor, GitHub Copilot, Gemini CLI, Windsurf, OpenCode, Goose, Amp | `~/.agents/skills`     | `.agents/skills`    |
+| Cline                                                                                | `~/.cline/skills`        | `.cline/skills`     |
+| Kiro                                                                                 | `~/.kiro/skills`         | `.kiro/skills`      |
 
 Some agents also read another agent's folder (Cursor reads `~/.claude/skills`,
 for example), so a skill installed for both can be listed twice there. Both
 copies are the same. Sources for every path are in
-[docs/harnesses.md](docs/harnesses.md).
+[docs/harnesses.md](https://github.com/agentrail-co/agentrail-skills/blob/main/docs/harnesses.md).
 
 ## Keep them up to date
 
@@ -119,7 +130,7 @@ the same name alone.
 
 ## Add a skill
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `npm run new-skill --
+See [CONTRIBUTING.md](https://github.com/agentrail-co/agentrail-skills/blob/main/CONTRIBUTING.md). In short: `npm run new-skill --
 agentrail-<job>`, write it, then `npm run build` and `npm run check`.
 
 ## License

@@ -15,7 +15,7 @@ import {
   harnessById,
   skillsDir,
 } from '../src/harnesses.mjs';
-import { apply, findInstalled, plan, remove } from '../src/install.mjs';
+import { apply, findInstalled, findUnmanaged, plan, remove } from '../src/install.mjs';
 import { pack } from '../src/pack.mjs';
 import { loadSkills, PACKAGE_ROOT, summary } from '../src/skills.mjs';
 import { createUi } from '../src/ui.mjs';
@@ -39,20 +39,26 @@ Commands
   pack        Make a ZIP of a skill for Claude.ai or Claude Desktop.
 
 Options
-  --skill <names>    Skills, comma-separated, or "all". Default: the recommended ones.
-  --agent <ids>      Agents, comma-separated, "detected" or "all". Default: detected.
+  --skill <names>    Skills, comma-separated, or "all". Default: recommended (install/pack) or all (list/update/uninstall).
+  --agent <ids>      Agents, comma-separated, "detected" or "all". Default: detected (install) or all (list/update/uninstall).
                      ${HARNESSES.map((harness) => harness.id).join(', ')}
-  --scope <scope>    "user" (every project, the default) or "project" (this folder).
+  --scope <scope>    "user" (every project) or "project" (this folder). Default: user (install) or both (list/update/uninstall).
   --project <dir>    The project folder for --scope project. Default: this folder.
   --out <dir>        Where pack writes the ZIP. Default: this folder.
-  -y, --yes          Do not ask; use the options and defaults.
+  -y, --yes          Do not ask; use the options and defaults. (Use \`npx -y\` to also skip npm's download prompt.)
   --dry-run          Show what would change, and change nothing.
   -h, --help         Show this help.
   -v, --version      Show the version.
 
+Exit codes
+  0  Succeeded (or nothing to change)
+  1  Partial or full install/update/uninstall/pack failure, or a changed/broken copy in list
+  2  Invalid command, option, or missing --yes without a terminal
+
 Examples
   ${RUN}
-  ${RUN} install --agent claude-code,codex --scope project --yes
+  npx -y agentrail-skills@latest install --skill all --agent detected --yes
+  npx -y agentrail-skills@latest install --agent claude-code,codex --scope project --yes
   ${RUN} pack --skill agentrail-getting-started`;
 
 function usageError(message) {
@@ -85,30 +91,43 @@ function parse(argv) {
 const list = (value) => (value ?? '').split(',').map((part) => part.trim()).filter(Boolean);
 const tilde = (path, home) => (path.startsWith(home) ? `~${path.slice(home.length)}` : path);
 
-function pickSkills(option, skills) {
+function pickSkills(option, skills, { defaultAll = false } = {}) {
   if (option === undefined) {
+    if (defaultAll) return skills;
     const recommended = skills.filter((skill) => skill.recommended);
     return recommended.length > 0 ? recommended : skills;
   }
   if (option === 'all') return skills;
-  return list(option).map((name) => {
+  const names = list(option);
+  if (names.length === 0) usageError(`--skill cannot be empty. Skills: ${skills.map((s) => s.name).join(', ')}`);
+  return names.map((name) => {
     const skill = skills.find((candidate) => candidate.name === name);
     if (!skill) usageError(`No skill named "${name}". Skills: ${skills.map((s) => s.name).join(', ')}`);
     return skill;
   });
 }
 
-function pickHarnesses(option, detected) {
-  if (option === undefined || option === 'detected')
+function pickHarnesses(option, detected, { defaultAll = false } = {}) {
+  if (option === undefined) {
+    if (defaultAll) return HARNESSES;
     return detected.length > 0 ? detected : FALLBACK_HARNESSES.map(harnessById);
+  }
+  if (option === 'detected') return detected.length > 0 ? detected : FALLBACK_HARNESSES.map(harnessById);
   if (option === 'all') return HARNESSES;
-  return list(option).map((id) => harnessById(id) ?? usageError(`No agent named "${id}".`));
+  const ids = list(option);
+  if (ids.length === 0) usageError('--agent cannot be empty.');
+  return ids.map((id) => harnessById(id) ?? usageError(`No agent named "${id}".`));
+}
+
+function validateScope(scope) {
+  if (scope !== undefined && !['user', 'project'].includes(scope)) usageError('--scope is "user" or "project".');
+  return scope;
 }
 
 async function install(args, context) {
   const { ui, home, skills } = context;
   const { say, style } = ui;
-  const interactive = !args.yes;
+  const interactive = !args.yes && !args['dry-run'];
   // Without a terminal, asking would hang an agent or a script that never
   // answers. AGENTRAIL_SKILLS_PROMPTS=1 asks anyway, for answers piped in.
   if (interactive && !process.stdin.isTTY && process.env.AGENTRAIL_SKILLS_PROMPTS !== '1')
@@ -151,6 +170,7 @@ async function install(args, context) {
 
   // 3. Agents
   const detected = detectHarnesses({ home });
+  const fellBack = (args.agent === undefined || args.agent === 'detected') && detected.length === 0;
   let harnesses = pickHarnesses(args.agent, detected);
   if (interactive && args.agent === undefined) {
     say(
@@ -167,6 +187,9 @@ async function install(args, context) {
       })),
       harnesses,
     );
+    say('');
+  } else if (fellBack) {
+    say(style.dim(`  No AI coding agents detected on this computer; falling back to ${harnesses.map((h) => h.name).join(' and ')}.`));
     say('');
   }
 
@@ -205,53 +228,79 @@ async function install(args, context) {
   }
 
   // 6. What to do next
-  const installedFor = new Set(results.filter((result) => result.ok).flatMap((result) => result.harnesses));
-  const firstSkill = chosenSkills[0].name;
-  const firstPrompt = chosenSkills[0].prompt;
+  const succeeded = results.filter((result) => result.ok);
+  const succeededSkills = chosenSkills.filter((skill) => succeeded.some((r) => r.skill.name === skill.name));
   say(style.green(style.bold(`  Installed. ${failed.length > 0 ? 'Some copies were skipped; see above.' : 'Every copy was checked.'}`)));
   say('');
   say(style.bold('  Next, in your project:'));
-  for (const harness of harnesses.filter((h) => installedFor.has(h.name)))
-    say(`    • ${harness.name}: ${harness.start.replaceAll('{skill}', firstSkill).replaceAll('{prompt}', firstPrompt)}`);
+  for (const skill of succeededSkills) {
+    const skillHarnesses = new Set(succeeded.filter((r) => r.skill.name === skill.name).flatMap((r) => r.harnesses));
+    if (succeededSkills.length > 1) say(`  ${style.bold(skill.name)}:`);
+    for (const harness of harnesses.filter((h) => skillHarnesses.has(h.name)))
+      say(`    • ${harness.name}: ${harness.start.replaceAll('{skill}', skill.name).replaceAll('{prompt}', skill.prompt)}`);
+  }
   say('');
-  say(`  Using Claude.ai or Claude Desktop? Download ${style.cyan(`${RELEASES}/${firstSkill}.zip`)}`);
+  const zipLinks = succeededSkills.map((skill) => style.cyan(`${RELEASES}/${skill.name}.zip`)).join(' or ');
+  say(`  Using Claude.ai or Claude Desktop? Download ${zipLinks}`);
   say('  and upload it under Customize › Skills (code execution must be on).');
   say(style.dim(`  Update later with: ${RUN} update`));
   say('');
   return failed.length > 0 ? 1 : 0;
 }
 
-function showList({ ui, home, skills }, project) {
+function filterContext(args, { home, skills }) {
+  const scope = validateScope(args.scope);
+  const chosenSkills = pickSkills(args.skill, skills, { defaultAll: true });
+  const detected = detectHarnesses({ home });
+  const harnesses = pickHarnesses(args.agent, detected, { defaultAll: true });
+  return { scope, chosenSkills, harnesses };
+}
+
+function showList({ ui, home, skills }, project, args) {
   const { say, style } = ui;
+  const { scope, chosenSkills, harnesses } = filterContext(args, { home, skills });
   say(style.bold('Skills in this package'));
-  for (const skill of skills)
+  for (const skill of chosenSkills)
     say(`  ${skill.name} ${style.dim(`v${skill.version}`)}${skill.recommended ? style.green('  start here') : ''}\n    ${summary(skill.description, 200)}`);
   say('');
-  const installed = findInstalled({ home, project, skillNames: skills.map((skill) => skill.name) });
-  if (installed.length === 0) {
-    say('Not installed anywhere yet. Run the installer without a command to install.');
+  const query = { home, project, skillNames: chosenSkills.map((s) => s.name), scope, harnesses };
+  const installed = findInstalled(query);
+  const unmanaged = findUnmanaged(query);
+  if (installed.length === 0 && unmanaged.length === 0) {
+    say('Not installed anywhere in the checked locations yet. Run the installer without a command to install.');
     return 0;
   }
-  say(style.bold('Installed'));
-  for (const copy of installed) {
-    const state = copy.ok ? style.green('ok') : style.red(copy.problem);
-    say(`  ${copy.name} v${copy.version} → ${tilde(copy.dir, home)}  ${state}`);
-    say(style.dim(`    read by ${copy.harnesses.join(', ')}`));
+  if (installed.length > 0) {
+    say(style.bold('Installed (managed by agentrail-skills)'));
+    for (const copy of installed) {
+      const state = copy.ok ? style.green('ok') : style.red(copy.problem);
+      say(`  ${copy.name} v${copy.version} → ${tilde(copy.dir, home)}  ${state}`);
+      say(style.dim(`    read by ${copy.harnesses.join(', ')}`));
+    }
+  }
+  if (unmanaged.length > 0) {
+    if (installed.length > 0) say('');
+    say(style.bold('Installed by another tool or by hand'));
+    for (const copy of unmanaged) {
+      say(`  ${copy.name} → ${tilde(copy.dir, home)}  ${style.yellow('unmanaged (left alone by update/uninstall)')}`);
+      say(style.dim(`    read by ${copy.harnesses.join(', ')}`));
+    }
   }
   return installed.every((copy) => copy.ok) ? 0 : 1;
 }
 
-function update({ ui, home, skills }, project, dryRun) {
+function update({ ui, home, skills }, project, args) {
   const { say, style } = ui;
-  const installed = findInstalled({ home, project, skillNames: skills.map((skill) => skill.name) });
+  const { scope, chosenSkills, harnesses } = filterContext(args, { home, skills });
+  const installed = findInstalled({ home, project, skillNames: chosenSkills.map((s) => s.name), scope, harnesses });
   if (installed.length === 0) {
-    say('Nothing to update: no copies made by this installer were found.');
+    say('Nothing to update: no matching copies made by this installer were found.');
     return 0;
   }
   let failed = 0;
   for (const copy of installed) {
     const skill = skills.find((candidate) => candidate.name === copy.name);
-    if (dryRun) {
+    if (args['dry-run']) {
       say(`  would update ${tilde(copy.dir, home)} from v${copy.version} to v${skill.version}`);
       continue;
     }
@@ -267,10 +316,10 @@ function update({ ui, home, skills }, project, dryRun) {
 
 async function uninstall({ ui, home, skills }, project, args) {
   const { say, style } = ui;
-  const names = args.skill === undefined || args.skill === 'all' ? skills.map((s) => s.name) : list(args.skill);
-  const installed = findInstalled({ home, project, skillNames: names });
+  const { scope, chosenSkills, harnesses } = filterContext(args, { home, skills });
+  const installed = findInstalled({ home, project, skillNames: chosenSkills.map((s) => s.name), scope, harnesses });
   if (installed.length === 0) {
-    say('Nothing to remove: no copies made by this installer were found.');
+    say('Nothing to remove: no matching copies made by this installer were found.');
     return 0;
   }
   say(style.bold('This removes:'));
@@ -280,18 +329,28 @@ async function uninstall({ ui, home, skills }, project, args) {
     if (!process.stdin.isTTY && process.env.AGENTRAIL_SKILLS_PROMPTS !== '1') usageError('Add --yes to remove without asking.');
     if (!(await ui.confirm('Remove these?', false))) return 0;
   }
+  let failed = 0;
   for (const copy of installed) {
-    const result = remove(copy.dir);
-    say(result.ok ? `  ${style.green('✔')} removed ${tilde(copy.dir, home)}` : `  ${style.red('✘')} ${result.problem}`);
+    const result = remove(copy.dir, copy.name);
+    if (result.ok) say(`  ${style.green('✔')} removed ${tilde(copy.dir, home)}`);
+    else {
+      failed += 1;
+      say(`  ${style.red('✘')} ${result.problem}`);
+    }
   }
-  return 0;
+  return failed > 0 ? 1 : 0;
 }
 
 function packCommand({ ui, skills }, args) {
   const chosen = pickSkills(args.skill, skills);
+  const outDir = resolve(args.out ?? process.cwd());
   let failed = 0;
   for (const skill of chosen) {
-    const result = pack(skill, resolve(args.out ?? process.cwd()));
+    if (args['dry-run']) {
+      ui.say(`  would pack ${skill.name} → ${resolve(outDir, `${skill.name}.zip`)}`);
+      continue;
+    }
+    const result = pack(skill, outDir);
     if (result.ok) ui.say(`  ${ui.style.green('✔')} ${result.path}\n    Upload it in Claude.ai or Claude Desktop under Customize › Skills.`);
     else {
       failed += 1;
@@ -316,9 +375,9 @@ async function main() {
       case 'install':
         return await install(args, context);
       case 'list':
-        return showList(context, project);
+        return showList(context, project, args);
       case 'update':
-        return update(context, project, args['dry-run']);
+        return update(context, project, args);
       case 'uninstall':
         return await uninstall(context, project, args);
       case 'pack':

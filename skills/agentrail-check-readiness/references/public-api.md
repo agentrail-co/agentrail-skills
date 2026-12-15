@@ -33,9 +33,10 @@ The fields step 4 of the skill reports: `score`, `grade`, `rank`,
 `rankedCompanies`, `category.name`, `categoryRank`, `previousScan`, `summary`,
 `layers` (each `id`, `score` out of `weight`; a null `score` means no check
 applied), and `checks`. A check counts toward the score only when its `label`
-is null. Of those, the ones to fix are `status` `failed` or `warning` with
-`earned` below `points`. Put `tier` `required` first, then the most points
-lost. A check with `bonus: true` only ever adds points.
+is null and its `status` is not `not_applicable` or `could_not_check`. Of
+those, the ones to fix are `status` `failed` or `warning` with `earned` below
+`points`. Put `tier` `required` first, then the most points lost. A check with
+`bonus: true` only ever adds points.
 
 ## 2. Start the scan
 
@@ -73,7 +74,9 @@ again. A scan usually ends within a few minutes, and has a budget of about 10.
 
 When `state` is `ended`, `ending` says how:
 
-- `finished`: `score` and `grade` are set. Read 1 again for the full result.
+- `finished`: `score` and `grade` are set. Read 1 again for the full result,
+  and confirm `scannedAt` matches the scan's `endedAt` before mixing the scan's
+  score with the company's layers and checks.
 - `failed` or `interrupted`: no score. `cause` says why.
 - `sign_in_required`: the MCP server or MCP App needs a sign-in, so it has no
   score.

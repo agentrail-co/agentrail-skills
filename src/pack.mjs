@@ -3,7 +3,7 @@
 // `zip`, or `tar -a` (bsdtar, on macOS and Windows 10 and later).
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 
 import { onPath } from './harnesses.mjs';
@@ -11,19 +11,27 @@ import { onPath } from './harnesses.mjs';
 export function pack(skill, outDir) {
   mkdirSync(outDir, { recursive: true });
   const out = resolve(outDir, `${skill.name}.zip`);
-  rmSync(out, { force: true });
+  const tmp = resolve(outDir, `.${skill.name}.${process.pid}.${Date.now()}.tmp.zip`);
+  rmSync(tmp, { force: true });
   const cwd = dirname(skill.dir);
   const folder = basename(skill.dir);
   let result;
   if (onPath('zip')) {
-    result = spawnSync('zip', ['-r', '-X', '-q', out, folder, '-x', '*.DS_Store'], { cwd, encoding: 'utf8' });
+    result = spawnSync('zip', ['-r', '-X', '-q', tmp, folder, '-x', '*.DS_Store'], { cwd, encoding: 'utf8' });
   } else if (onPath('tar')) {
-    result = spawnSync('tar', ['-a', '-c', '-f', out, '--exclude', '.DS_Store', folder], { cwd, encoding: 'utf8' });
+    result = spawnSync('tar', ['-a', '-c', '-f', tmp, '--exclude', '.DS_Store', folder], { cwd, encoding: 'utf8' });
   } else {
     return { ok: false, problem: 'neither zip nor tar is installed' };
   }
-  if (result.error) return { ok: false, problem: result.error.message };
-  if (result.status !== 0 || !existsSync(out))
+  if (result.error) {
+    rmSync(tmp, { force: true });
+    return { ok: false, problem: result.error.message };
+  }
+  if (result.status !== 0 || !existsSync(tmp)) {
+    rmSync(tmp, { force: true });
     return { ok: false, problem: (result.stderr || `exited with ${result.status}`).trim() };
+  }
+  rmSync(out, { force: true });
+  renameSync(tmp, out);
   return { ok: true, path: out };
 }

@@ -20,9 +20,10 @@ any report, a test included.
 ## 1. Create the project (Admin, browser)
 
 1. In <https://app.agentrail.co>, open **Feedback** and select **New project**.
-2. **Product name**: how agents see the product named. **Address**: 3 to 40
-   lowercase letters, digits and hyphens, starting with a letter.
-   **Invitation**: optional; leave it empty for the default.
+2. **Project name**: how agents see the product named. **Address**: 3 to 40
+   lowercase letters, digits and hyphens, starting with a letter. (The
+   **Invitation** text can be configured afterward on the project's **Setup**
+   tab.)
 3. Select **Create project**.
 
 **The address is permanent once the first report arrives, a test report
@@ -69,10 +70,10 @@ page, and one line in `llms.txt`, each linking to
 ## 4. Name the placements
 
 Views are counted only for named placements. On the project page, under
-**Placements**, the Admin adds the kits' labels from **From the kits**, or types
-a label and selects **Add placement**. A named placement on an accepting project
-completes `feedback_setup`. Check with `agentrail feedback list-placements
---project-id <id>`.
+**Setup · Track placements**, the Admin adds the kits' labels from **From the
+kits**, or types a label and selects **Add placement**. A named placement on an
+accepting project completes `feedback_setup`. Check with `agentrail feedback
+list-placements --project-id <id>`.
 
 ## 5. Send a test report
 

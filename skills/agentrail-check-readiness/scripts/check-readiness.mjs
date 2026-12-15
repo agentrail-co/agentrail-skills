@@ -73,9 +73,9 @@ function usage(message) {
 }
 
 /** A problem that ends the run: the API could not be reached, or answered what it never should. */
-function unavailable(message) {
+function unavailable(message, extra = {}) {
   process.stderr.write(`${message}\n`);
-  finish({ outcome: 'unavailable', message }, 1);
+  finish({ outcome: 'unavailable', ...extra, message }, 1);
 }
 
 const progress = (line) => process.stderr.write(`${line}\n`);
@@ -122,7 +122,11 @@ async function readCompany(domain) {
   const response = await request(`/v1/leaderboard/companies/${encodeURIComponent(domain)}?community=include`);
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Unreachable(`Reading the result for ${domain} answered HTTP ${response.status}.`);
-  return response.json();
+  try {
+    return await response.json();
+  } catch {
+    throw new Unreachable(`Reading the result for ${domain} returned invalid JSON.`);
+  }
 }
 
 function ago(iso) {
@@ -137,8 +141,11 @@ const TIERS = { required: 0, recommended: 1, emerging: 2 };
 /** What a person needs from a company's result: the score, where it stands, and what lost points. */
 function resultOf(company, scan) {
   const checks = company.checks ?? [];
-  // Checks labelled emerging or beta run and show, but never count toward the score.
-  const counted = checks.filter((check) => check.label === null);
+  // Checks labelled emerging or beta, and checks marked not_applicable or could_not_check,
+  // never count toward the score.
+  const counted = checks.filter(
+    (check) => check.label === null && check.status !== 'not_applicable' && check.status !== 'could_not_check',
+  );
   const missed = counted
     .filter((check) => (check.status === 'failed' || check.status === 'warning') && check.points > check.earned)
     .sort(
@@ -185,7 +192,11 @@ async function startScan(url, email) {
     body: JSON.stringify(email ? { url, email } : { url }),
   });
   const body = await bodyOf(response);
-  if (response.status === 202) return body;
+  if (response.status === 202) {
+    if (!body?.scan?.id || !body?.domain)
+      throw new Unreachable('Starting the scan returned an unexpected response without a scan id.');
+    return body;
+  }
   if (response.status === 400 || response.status === 429 || response.status === 503) {
     const message = body.message ?? `The scan was refused (HTTP ${response.status}).`;
     process.stderr.write(`The scan was refused: ${message}\n`);
@@ -200,15 +211,26 @@ async function startScan(url, email) {
  */
 async function follow(scanId, deadline) {
   let last;
+  let lastError;
   let said = -1;
   for (;;) {
     try {
       const response = await request(`/v1/leaderboard/scans/${encodeURIComponent(scanId)}`, { cache: 'no-store' });
       if (response.status === 404 || response.status === 400)
         finish({ outcome: 'not_found', scanId, message: `There is no scan with the id ${scanId}.` }, 1);
-      if (response.ok) last = await response.json();
+      if (response.ok) {
+        try {
+          last = await response.json();
+          lastError = undefined;
+        } catch {
+          lastError = `Reading scan ${scanId} returned invalid JSON.`;
+        }
+      } else {
+        lastError = `Reading scan ${scanId} answered HTTP ${response.status}.`;
+      }
     } catch (error) {
       if (!(error instanceof Unreachable)) throw error;
+      lastError = error.message;
     }
     if (last) {
       const events = last.events ?? [];
@@ -216,11 +238,22 @@ async function follow(scanId, deadline) {
       if (said === -1) said = Math.max(0, events.length - 1);
       for (const event of events.slice(said)) progress(`· ${STEPS[event.step] ?? event.step}`);
       said = events.length;
-      if (last.state === 'ended') return last;
+      if (last.state === 'ended') return { scan: last };
     }
-    if (Date.now() + POLL_MS > deadline) return last;
+    if (Date.now() + POLL_MS > deadline) return { scan: last, error: lastError };
     await sleep(POLL_MS);
   }
+}
+
+/** Whether the company endpoint's latest report matches this specific scan. */
+function companyMatchesScan(company, scan) {
+  if (!company) return false;
+  if (scan.score !== null && scan.score !== undefined && company.score !== scan.score) return false;
+  if (scan.grade && company.grade && company.grade !== scan.grade) return false;
+  const companyAt = Date.parse(company.scannedAt ?? '');
+  const scanAt = Date.parse(scan.endedAt ?? '');
+  if (!Number.isFinite(companyAt) || !Number.isFinite(scanAt)) return false;
+  return companyAt === scanAt;
 }
 
 function emailNote(email, ran) {
@@ -295,10 +328,18 @@ async function main() {
 }
 
 async function report(scanId, deadline, context) {
-  const scan = Date.now() < deadline || context.state === undefined ? await follow(scanId, deadline) : undefined;
+  const followed = Date.now() < deadline || context.state === undefined ? await follow(scanId, deadline) : { scan: undefined };
+  const scan = followed.scan;
   const domain = scan?.domain ?? context.domain;
   const email = emailNote(context.email, true);
   const joined = context.started === undefined ? {} : { joinedRunningScan: !context.started };
+
+  if ((!scan && context.state === undefined) || (followed.error && (!scan || scan.state !== 'ended'))) {
+    unavailable(followed.error ?? `Could not read scan ${scanId}.`, {
+      scanId,
+      ...(scan?.state ? { lastState: scan.state } : {}),
+    });
+  }
 
   if (!scan || scan.state !== 'ended') {
     finish({
@@ -315,9 +356,40 @@ async function report(scanId, deadline, context) {
   }
 
   if (scan.ending === 'finished') {
-    const company = await readCompany(scan.domain);
-    if (company) finish({ outcome: 'finished', scanId, ...joined, ...resultOf(company, scan), email });
-    finish({ outcome: 'finished', scanId, ...joined, domain, score: scan.score, grade: scan.grade, reportUrl: reportUrl(domain), email });
+    let company;
+    try {
+      company = await readCompany(scan.domain);
+    } catch {
+      // Preserve the confirmed scan score/grade even if the follow-up company read fails.
+      company = undefined;
+    }
+    if (companyMatchesScan(company, scan)) {
+      finish({ outcome: 'finished', scanId, ...joined, ...resultOf(company, scan), email });
+    }
+    const extra = company
+      ? {
+          latestCompanyDiffers: true,
+          latestReport: {
+            score: company.score,
+            grade: company.grade,
+            scannedAt: company.scannedAt,
+            reportUrl: reportUrl(company.domain),
+          },
+          note: 'The public leaderboard currently shows a different scan for this domain, so only this scan\'s own score and grade are reported.',
+        }
+      : {};
+    finish({
+      outcome: 'finished',
+      scanId,
+      ...joined,
+      domain,
+      score: scan.score,
+      grade: scan.grade,
+      scannedAt: scan.endedAt,
+      reportUrl: reportUrl(domain),
+      email,
+      ...extra,
+    });
   }
 
   // failed, interrupted, or sign_in_required: no score, and `cause` says why in our own words.

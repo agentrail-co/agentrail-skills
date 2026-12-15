@@ -70,10 +70,11 @@ Outgoing calls: wrap the clients the handlers use, for example
 `httpx.Client(transport=transport(agentrail))` with
 `from agentrail_python.httpx import transport`.
 
-If the process already has an OpenTelemetry provider, `init` refuses to
-replace it; use `create_processors` as the package's README describes. For
-worker processes (gunicorn, uvicorn workers), read the reference's notes
-before choosing where `init` runs.
+`init` uses its own isolated tracer and does not register a global OpenTelemetry
+provider, so it coexists with an existing OpenTelemetry setup. On shutdown, call
+`agentrail.shutdown()` so queued records are flushed. For worker processes
+(gunicorn, uvicorn workers), read the reference's notes before choosing where
+`init` runs.
 
 ## 2. Record sign-in (`sign_in`)
 
@@ -90,6 +91,7 @@ identities.
 ## 3. Record MCP calls (`mcp_calls`), if there is an MCP server
 
 ```python
+from mcp.server.mcpserver import MCPServer
 from agentrail_python.mcp import mcp_capture
 
 capture = mcp_capture(agentrail)

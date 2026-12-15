@@ -132,3 +132,15 @@ test('a skill made from the template passes validation', () => {
   const validated = spawnSync(process.execPath, ['scripts/validate.mjs'], { cwd: copy, encoding: 'utf8' });
   assert.equal(validated.status, 0, validated.stderr);
 });
+
+test('detect-project does not suggest vercel for nextjs when another host is present', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agentrail-detect-fly-'));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { next: '^15.0.0' } }));
+  writeFileSync(join(dir, 'fly.toml'), 'app = "demo"\n');
+  writeFileSync(join(dir, 'apps'), 'not a directory');
+  const result = await node([join(scripts, 'detect-project.mjs'), dir]);
+  assert.equal(result.code, 0, result.stderr);
+  const detected = JSON.parse(result.stdout);
+  assert.deepEqual(detected.hosting, ['fly']);
+  assert.equal(detected.suggest.edge, 'ask where the site is hosted');
+});

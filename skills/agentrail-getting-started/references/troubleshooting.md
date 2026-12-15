@@ -13,8 +13,8 @@
 
 | `reason`             | Means                                                         | Do                                                                                                   |
 | -------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `research_failed`    | The newest research run failed.                                | An Admin opens **Brand Vault**, reads the cause, selects **Research again**.                         |
-| `github_paused`      | GitHub paused the connection.                                  | An Admin connects GitHub again from **Integrations**.                                               |
+| `research_failed`    | The newest research run failed.                                | An Admin opens **Brand Vault** (under **Setup**), reads the cause, selects **Research again**. |
+| `github_paused`      | GitHub paused the connection.                                  | An Admin connects GitHub again from **Settings · Integrations · Code hosts**.                  |
 | `browser_only`       | Only the browser script has sent events.                       | Install the edge ([edge.md](edge.md)).                                                               |
 | `no_web_surface`     | The Brand Vault lists no website or web app.                   | Skip, or correct the Brand Vault, or install the browser script anyway.                              |
 | `no_server_surface`  | It lists no API, web app, sign-up or MCP server.               | Skip, or correct the Brand Vault, or install a server SDK anyway.                                   |
@@ -57,11 +57,11 @@ The source exists and nothing has reached it.
 
 ## The SDKs
 
-- **`init` refuses: an OpenTelemetry provider already exists.** Use
-  `createProcessors` (Node), `NewProcessors` and `Bind` (Go) or
-  `create_processors` (Python), as the reference guide describes.
-- **Every request recorded twice (Go).** `otelhttp` already wraps the handler;
-  replace it for this scope.
+- **An existing OpenTelemetry setup.** All three server SDKs (`agentrail-node`,
+  `agentrail-go`, `agentrail-python`) coexist with an existing OpenTelemetry
+  setup — nothing in your existing tracing setup changes. In Go, keep
+  `otelhttp.NewHandler` outside `Middleware`. Check the language's live
+  reference guide for framework-specific notes.
 - **Browser calls to the API fail with a CORS error after adding the script.**
   The API's origin is in `data-first-party` but `traceparent` is not an allowed
   CORS request header there. Allow it, or remove the origin from the tag.

@@ -36,7 +36,16 @@ export const HARNESSES = [
     configDirs: ['.codex'],
     userDir: '.agents/skills',
     projectDir: '.agents/skills',
-    start: 'start a new Codex session and say "{prompt}" (or type ${skill})',
+    start: 'in Codex, say "{prompt}" or invoke ${skill} directly (start a new session if it is not listed)',
+  },
+  {
+    id: 'antigravity',
+    name: 'Antigravity',
+    commands: ['agy'],
+    configDirs: ['.gemini/antigravity'],
+    userDir: '.agents/skills',
+    projectDir: '.agents/skills',
+    start: 'open Antigravity in your project and say "{prompt}"',
   },
   {
     id: 'cursor',
