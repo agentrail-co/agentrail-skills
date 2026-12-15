@@ -48,11 +48,11 @@ inventory := &http.Client{Transport: capture.Transport(nil)}
 
 - `New` never reads environment variables itself and returns an error when an
   option is wrong, so check both variables are set before calling it.
-- Install `Middleware` once. If the app already traces incoming requests with
-  `otelhttp`, replace that for this scope, or each request is recorded twice.
+- Install `Middleware` once. `agentrail.New` maintains its own isolated tracer,
+  so if the app already uses OpenTelemetry or `otelhttp`, keep existing
+  instrumentation outside Agentrail's middleware rather than replacing it.
 - `OutboundOrigins`: exact origins of their own services only.
-- An existing OpenTelemetry provider: use `NewProcessors` and `Bind`, as the
-  module's README describes.
+- On shutdown, call `capture.Shutdown(ctx)` so queued records are flushed.
 
 ## 2. Record sign-in (`sign_in`)
 

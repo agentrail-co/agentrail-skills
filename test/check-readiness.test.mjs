@@ -127,7 +127,7 @@ test('a result from the last 7 days is shown and no scan starts, as the checker 
 test('starts a scan with the email, follows it to the end and reads the full result, with no credentials', async (t) => {
   let ended = false;
   const stub = await publicApi({
-    listed: () => (ended ? company({ score: 74, scannedAt: at() }) : undefined),
+    listed: () => (ended ? company({ score: 74, scannedAt: finished.endedAt }) : undefined),
     scans: [running, running, finished],
   });
   t.after(() => stub.server.close());
@@ -215,4 +215,60 @@ test('says the API is unavailable when it cannot be reached', async () => {
   const result = await run(['example.com'], 'http://127.0.0.1:9');
   assert.equal(result.code, 1);
   assert.equal(result.json.outcome, 'unavailable');
+});
+
+test('--scan-id against an unreachable API reports unavailable instead of running', async () => {
+  const result = await run(['--scan-id', SCAN_ID, '--wait', '0'], 'http://127.0.0.1:9');
+  assert.equal(result.code, 1);
+  assert.equal(result.json.outcome, 'unavailable');
+  assert.equal(result.json.scanId, SCAN_ID);
+});
+
+test('resuming an older scan does not mix its score with a newer company report', async (t) => {
+  const oldEndedAt = '2026-10-01T12:00:00.000Z';
+  const newerCompany = company({ score: 28, grade: 'D', scannedAt: '2026-12-08T15:00:00.000Z' });
+  const stub = await publicApi({
+    listed: newerCompany,
+    scans: [{ state: 'ended', ending: 'finished', score: 99, grade: 'A+', endedAt: oldEndedAt, events: [{ step: 'ended', at: oldEndedAt }] }],
+  });
+  t.after(() => stub.server.close());
+  const result = await run(['--scan-id', SCAN_ID], stub.api);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.json.outcome, 'finished');
+  assert.equal(result.json.score, 99);
+  assert.equal(result.json.grade, 'A+');
+  assert.equal(result.json.latestCompanyDiffers, true);
+  assert.equal(result.json.latestReport.score, 28);
+  assert.equal(result.json.layers, undefined);
+});
+
+test('equal score with different timestamps does not mix company details', async (t) => {
+  const oldEndedAt = '2026-10-01T12:00:00.000Z';
+  const newerCompany = company({ score: 74, grade: 'B', scannedAt: '2026-10-01T12:02:00.000Z' });
+  const stub = await publicApi({
+    listed: newerCompany,
+    scans: [{ state: 'ended', ending: 'finished', score: 74, grade: 'B', endedAt: oldEndedAt, events: [{ step: 'ended', at: oldEndedAt }] }],
+  });
+  t.after(() => stub.server.close());
+  const result = await run(['--scan-id', SCAN_ID], stub.api);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.json.latestCompanyDiffers, true);
+  assert.equal(result.json.layers, undefined);
+});
+
+test('countedChecks excludes not_applicable and could_not_check statuses', async (t) => {
+  const stub = await publicApi({
+    listed: company({
+      checks: [
+        { id: '1', name: 'Passed', layer: 'access', tier: 'required', label: null, bonus: false, status: 'passed', earned: 5, points: 5 },
+        { id: '2', name: 'Failed', layer: 'discovery', tier: 'required', label: null, bonus: false, status: 'failed', earned: 0, points: 5 },
+        { id: '3', name: 'N/A', layer: 'payments', tier: 'recommended', label: null, bonus: false, status: 'not_applicable', earned: 0, points: 0 },
+        { id: '4', name: 'Unknown', layer: 'usability', tier: 'recommended', label: null, bonus: false, status: 'could_not_check', earned: 0, points: 0 },
+      ],
+    }),
+  });
+  t.after(() => stub.server.close());
+  const result = await run(['example.com'], stub.api);
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.json.countedChecks, { total: 2, passed: 1, failed: 1 });
 });

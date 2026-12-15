@@ -8,17 +8,20 @@ next step while they run. Come back to check them.
 
 ## Company research (`research`)
 
-**Finish setup** starts it. It reads the website, the docs and, if GitHub is
-connected, the repositories, and fills the **Brand Vault** with the company,
-its products and the surfaces agents use (website, web app, sign-up, API, MCP
-server). Those surfaces decide whether the browser, server, sign-in and MCP
-steps apply.
+On paid plans, **Finish setup** starts it automatically. On the Free plan, an
+Admin starts it from **Brand Vault** (reached via **Setup**; Free includes one
+research run per calendar month shared across the organization). It reads the
+website, the docs and, if GitHub is connected, the repositories, and fills the
+**Brand Vault** with the company, its products and the surfaces agents use
+(website, web app, sign-up, API, MCP server). Those surfaces decide whether the
+browser, server, sign-in and MCP steps apply.
 
 | State       | What to do                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `to_do`     | Research has not started yet (for example on the Free plan). Ask an Admin to open **Brand Vault** (under **Setup**) and start research, then carry on with independent steps while it runs. |
 | `waiting`   | Research is running. Carry on with other steps.                                                              |
 | `done`      | The Brand Vault has its first version. Read the checklist again: steps that were `waiting_on_research` now apply or not. |
-| `attention` | `research_failed`. An Admin opens **Brand Vault** in the sidebar, reads the cause, and selects **Research again**. |
+| `attention` | `research_failed`. An Admin opens **Brand Vault** (under **Setup**), reads the cause, and selects **Research again**. |
 
 **A step says "not needed" but the product has that surface** (for example
 `no_mcp_server` while the repository has an MCP server): research missed it.

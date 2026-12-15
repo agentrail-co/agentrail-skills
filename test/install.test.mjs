@@ -133,3 +133,94 @@ test('--dry-run changes nothing', async () => {
   assert.ok(!existsSync(join(box.home, '.claude')));
   assert.ok(!existsSync(join(box.home, '.agents')));
 });
+
+test('uninstall and update honor --scope, --agent and --skill filters', async () => {
+  const box = sandbox();
+  await run(box, ['install', '--skill', 'all', '--agent', 'claude-code,codex', '--scope', 'user', '--yes']);
+  await run(box, ['install', '--skill', 'all', '--agent', 'claude-code,codex', '--scope', 'project', '--yes']);
+
+  const dryUpdate = await run(box, ['update', '--skill', 'agentrail-check-readiness', '--scope', 'project', '--agent', 'codex', '--dry-run']);
+  assert.equal(dryUpdate.code, 0, dryUpdate.stderr);
+  assert.match(dryUpdate.stdout, /\.agents\/skills\/agentrail-check-readiness/);
+  assert.doesNotMatch(dryUpdate.stdout, /\.claude/);
+  assert.doesNotMatch(dryUpdate.stdout, /agentrail-getting-started/);
+
+  const removed = await run(box, ['uninstall', '--scope', 'project', '--agent', 'codex', '--yes']);
+  assert.equal(removed.code, 0, removed.stderr);
+  assert.ok(!existsSync(join(box.project, '.agents', 'skills', SKILL)));
+  assert.ok(!existsSync(join(box.project, '.agents', 'skills', 'agentrail-check-readiness')));
+  assert.ok(existsSync(join(box.home, '.agents', 'skills', SKILL)));
+  assert.ok(existsSync(join(box.home, '.claude', 'skills', SKILL)));
+  assert.ok(existsSync(join(box.project, '.claude', 'skills', SKILL)));
+});
+
+test('list flags extra files added inside a managed skill and reports unmanaged copies', async () => {
+  const box = sandbox();
+  await run(box, ['install', '--agent', 'claude-code', '--yes']);
+  writeFileSync(join(box.home, '.claude', 'skills', SKILL, 'local-notes.md'), 'custom');
+
+  const listed = await run(box, ['list']);
+  assert.equal(listed.code, 1);
+  assert.match(listed.stdout, /extra files since install: local-notes\.md/);
+
+  const box2 = sandbox();
+  const external = join(box2.project, '.agents', 'skills', SKILL);
+  mkdirSync(external, { recursive: true });
+  writeFileSync(join(external, 'SKILL.md'), 'installed by skills add');
+  const listed2 = await run(box2, ['list']);
+  assert.equal(listed2.code, 0);
+  assert.match(listed2.stdout, /Installed by another tool or by hand/);
+  assert.doesNotMatch(listed2.stdout, /Not installed anywhere/);
+});
+
+test('install --skill all prints next steps only for skills that succeeded', async () => {
+  const box = sandbox();
+  const foreign = join(box.home, '.agents', 'skills', SKILL);
+  mkdirSync(foreign, { recursive: true });
+  writeFileSync(join(foreign, 'SKILL.md'), 'existing');
+
+  const result = await run(box, ['install', '--skill', 'all', '--agent', 'codex', '--yes']);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /Check how agent-ready example\.com is/);
+  assert.doesNotMatch(result.stdout, /say "Set up Agentrail"/);
+  assert.match(result.stdout, /agentrail-check-readiness\.zip/);
+  assert.doesNotMatch(result.stdout, /agentrail-getting-started\.zip/);
+});
+
+test('pack --dry-run creates no file and --agent antigravity installs to .agents/skills', async () => {
+  const box = sandbox();
+  const dryPack = await run(box, ['pack', '--out', box.project, '--dry-run']);
+  assert.equal(dryPack.code, 0, dryPack.stderr);
+  assert.ok(!existsSync(join(box.project, `${SKILL}.zip`)));
+
+  const agy = await run(box, ['install', '--agent', 'antigravity', '--scope', 'project', '--yes']);
+  assert.equal(agy.code, 0, agy.stderr);
+  assert.ok(existsSync(join(box.project, '.agents', 'skills', SKILL, 'SKILL.md')));
+  assert.match(agy.stdout, /Antigravity/);
+});
+
+test('rejects empty skill/agent lists and allows --dry-run without --yes', async () => {
+  const box = sandbox();
+  assert.equal((await run(box, ['install', '--skill', ',', '--yes'])).code, 2);
+  assert.equal((await run(box, ['install', '--agent', ',', '--yes'])).code, 2);
+  assert.equal((await run(box, ['uninstall', '--skill', 'typo', '--yes'])).code, 2);
+  const dry = await run(box, ['install', '--agent', 'codex', '--dry-run']);
+  assert.equal(dry.code, 0, dry.stderr);
+  assert.match(dry.stdout, /Dry run/);
+});
+
+test('rejects corrupt or mismatched marker files as unmanaged', async () => {
+  const box = sandbox();
+  const dir = join(box.home, '.claude', 'skills', SKILL);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'SKILL.md'), 'custom');
+  writeFileSync(join(dir, '.agentrail-skill.json'), JSON.stringify({ skill: 'other-skill', version: '0.1.0', installedBy: 'agentrail-skills 0.2.0', files: {} }));
+
+  const installResult = await run(box, ['install', '--agent', 'claude-code', '--yes']);
+  assert.equal(installResult.code, 1);
+  assert.equal(readFileSync(join(dir, 'SKILL.md'), 'utf8'), 'custom');
+
+  const removeResult = await run(box, ['uninstall', '--yes']);
+  assert.equal(removeResult.code, 0);
+  assert.ok(existsSync(dir));
+});

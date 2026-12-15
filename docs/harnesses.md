@@ -29,6 +29,7 @@ this page. Change both together. Checked on 2026-11-20.
 | Claude Code                 | `.claude/skills` (not `.agents/skills`)            | `~/.claude/skills`                                          | the model, or `/name`              | [code.claude.com/docs/en/skills](https://code.claude.com/docs/en/skills) |
 | Claude.ai, Claude Desktop   | none                                               | ZIP upload, Customize › Skills; code execution on           | the model                          | [claude.com/docs/skills/how-to](https://claude.com/docs/skills/how-to) |
 | Codex                       | `.agents/skills` up to the repository root         | `~/.agents/skills`                                          | the model, `$name`, `/skills`      | [developers.openai.com/codex/skills](https://developers.openai.com/codex/skills) |
+| Antigravity                 | `.agents/skills` up to the repository root         | `~/.agents/skills`                                          | the model                          | [antigravity.google/docs/skills](https://antigravity.google/docs/skills/) |
 | Cursor                      | `.agents/skills`, `.cursor/skills`, `.claude/skills` | `~/.agents/skills`, `~/.cursor/skills`, `~/.claude/skills` | the model, `/name`                 | [cursor.com/docs/context/skills](https://cursor.com/docs/context/skills) |
 | GitHub Copilot              | `.github/skills`, `.claude/skills`, `.agents/skills` | `~/.copilot/skills`, `~/.agents/skills`                   | the model, `/name`                 | [docs.github.com](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills) |
 | Gemini CLI                  | `.gemini/skills` or `.agents/skills`               | `~/.gemini/skills` or `~/.agents/skills`                    | the model, after the person allows it | [geminicli.com/docs/cli/skills](https://geminicli.com/docs/cli/skills/) |
@@ -37,7 +38,7 @@ this page. Change both together. Checked on 2026-11-20.
 | Goose                       | `.agents/skills`                                   | `~/.agents/skills`, `~/.claude/skills`                      | the model, `/skills <name>`        | [goose docs](https://goose-docs.ai/docs/guides/context-engineering/using-skills) |
 | Amp                         | `.agents/skills`, `.claude/skills`                 | `~/.agents/skills`, `~/.config/agents/skills`, `~/.claude/skills` | the model                    | [ampcode.com/docs](https://ampcode.com/docs/customize/skills) |
 | Cline                       | `.cline/skills`, `.clinerules/skills`, `.claude/skills` | `~/.cline/skills`                                      | the `skills` tool, `/name`         | [docs.cline.bot](https://docs.cline.bot/features/skills) |
-| Kiro                        | `.kiro/skills` only                                | `~/.kiro/skills`                                            | the model, `/name`                 | [kiro.dev/docs/skills](https://kiro.dev/docs/skills/) |
+| Kiro                        | `.kiro/skills` (also reads `.agents/skills`)       | `~/.kiro/skills` (also reads `~/.agents/skills`)            | the model, `/name`                 | [kiro.dev/docs/skills](https://kiro.dev/docs/skills/) |
 
 So the installer writes at most four folders per scope: `.claude/skills`,
 `.agents/skills`, `.cline/skills` and `.kiro/skills`.
@@ -50,7 +51,7 @@ So the installer writes at most four folders per scope: `.claude/skills`,
   copy from a changed one, and `update` and `uninstall` touch only its own.
 - **A copy is staged, then renamed into place**, beside the skills folder, so a
   harness never lists half a skill.
-- **No questions without a terminal** unless `--yes` (or
+- **No questions without a terminal** unless `--yes` (or `--dry-run`, or
   `AGENTRAIL_SKILLS_PROMPTS=1` for piped answers), so an agent running the
   installer never hangs on a prompt.
 - **No dependencies at run time**, so `npx agentrail-skills@latest` starts fast and installs
@@ -60,6 +61,9 @@ So the installer writes at most four folders per scope: `.claude/skills`,
 
 - Claude Code picks up new skills in a running session; plugins need
   `/reload-plugins` or a new session.
-- Codex, Amp and Goose need a new session or thread.
+- Codex 0.176+ auto-detects new skills (start a new session if a skill is not
+  listed) and omits descriptions from the initial skill list by default, so
+  explicit `$name` invocation is the most reliable trigger.
+- Amp and Goose need a new session or thread.
 - Gemini CLI asks the person to allow a skill each time one starts.
 - Claude.ai needs the uploaded skill switched on, and code execution on.

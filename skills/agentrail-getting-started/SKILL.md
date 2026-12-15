@@ -5,7 +5,7 @@ license: Apache-2.0
 compatibility: Any agent that reads Agent Skills. Repository steps need a shell and file access; in a chat-only app the person runs them. The helper scripts need Node.js 20 or later and are optional.
 metadata:
   author: Agentrail
-  version: "0.1.0"
+  version: "0.2.0"
   recommended: "true"
 ---
 
@@ -65,11 +65,15 @@ Copy this list into your first reply and tick it off as you go:
 Check these in order:
 
 1. **Agent access.** If this session has Agentrail MCP tools (a tool whose name
-   ends in `workspaces_get_checklist`), use them for every check. Otherwise run
-   `agentrail whoami`. Signed in means they have an account and a workspace.
-   Ask whether the workspace it names is the one for this product (if not:
-   `agentrail workspaces list`, then `agentrail link <workspaceId>`), then go
-   to step 3. "Not signed in" or `command not found`: go on.
+   ends in `workspaces_get_checklist`), confirm which workspace is active (call
+   `workspaces_list` if needed and ask whether that workspace is the one for
+   this product), then inspect their project (item 3 below) and go to step 3.
+   Otherwise run `agentrail whoami`. Signed in means they have an account and a
+   workspace. Ask whether the workspace it names is the one for this product
+   (if not: `agentrail workspaces list`, then `agentrail link <workspaceId>`;
+   note that `AGENTRAIL_WORKSPACE` or an explicit `--workspace` flag overrides
+   a linked workspace), then inspect their project (item 3 below) and go to
+   step 3. "Not signed in" or `command not found`: go on.
 2. **Account.** Ask: "Do you already have an Agentrail account and a
    workspace?" No: step 1. Yes: step 2.
 3. **Their project.** In a repository, run
@@ -147,12 +151,15 @@ Ask whether anything should be left for later.
 2. Read the step's reference and follow it.
 3. Check it: read the checklist again.
    - `done`: tell them, tick it off, and take the next step.
-   - `waiting`: the source exists but nothing has reached it yet. The code is
-     not running, or nothing has sent it a request. The reference says how to
-     send one. Then read the checklist again.
+   - `waiting`: for background steps (`research`, `readiness_scan`), the job is
+     running — tell them and carry on with the next independent step, then
+     revisit it once it finishes. For a source step, the source exists but
+     nothing has reached it yet; send a test request as its reference says and
+     read the checklist again. For `feedback_setup`, name a placement as
+     [feedback.md](references/feedback.md) says.
    - `attention`: see [references/troubleshooting.md](references/troubleshooting.md).
-4. Do not start the next step while this one is unfinished, unless the person
-   chooses to come back to it. If they do, write down what is left.
+4. Do not start the next step while a non-background step is unfinished, unless
+   the person chooses to come back to it. If they do, write down what is left.
 
 Requests you make while testing show up in their Journeys. That is expected.
 

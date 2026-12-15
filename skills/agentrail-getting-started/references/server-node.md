@@ -54,9 +54,9 @@ node --import ./instrumentation.js app.js
   that should receive the trace. Default none. Never list third parties.
 - Put the `--import` in the start script the platform runs (the `start` script
   in `package.json`, the Dockerfile's `CMD`, the Procfile).
-- If the app already has an OpenTelemetry provider, `init` refuses to start.
-  Use `createProcessors` instead, as the reference's "An existing
-  OpenTelemetry setup" describes.
+- If the app already has an OpenTelemetry provider, `init` coexists with it by
+  using its own isolated tracer provider — no separate processor wiring is
+  needed. Check the reference's OpenTelemetry section for framework exceptions.
 - If a framework owns the server process (serverless functions, Next.js),
   read the reference before choosing where `init` runs.
 

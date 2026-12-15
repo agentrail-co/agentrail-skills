@@ -48,9 +48,12 @@ The page **Enter your invite code** means sign-up is invite-only right now.
 2. **Connect your tools** (Step 2 of 2): GitHub (**Recommended**), Slack and
    Linear are optional. Connecting GitHub here lets research read their
    repositories. Then select **Finish setup**.
-3. Agentrail opens on **Home** and company research starts in the background.
-   It fills the Brand Vault, which decides which later steps apply. They can
-   keep going while it runs.
+3. Agentrail opens on **Home**. On paid plans, company research starts
+   automatically in the background and fills the Brand Vault, which decides
+   which later steps apply; they can keep going while it runs. On the Free
+   plan, research does not start automatically — an Admin requests it from
+   **Brand Vault** (up to one research run per calendar month across the
+   organization).
 
 Each account can create one organization. "No organization is available"
 means this account already has one or cannot create another: sign in with the

@@ -58,7 +58,7 @@ export function createUi({ input = process.stdin, output = process.stdout, env =
     });
     for (;;) {
       const answer = await ask(`Your choice [${defaultIndex + 1}]:`, String(defaultIndex + 1));
-      const index = Number.parseInt(answer, 10) - 1;
+      const index = /^\d+$/.test(answer) ? Number.parseInt(answer, 10) - 1 : -1;
       if (Number.isInteger(index) && index >= 0 && index < options.length) return options[index].value;
       say(style.yellow(`  Enter a number from 1 to ${options.length}.`));
     }
@@ -83,7 +83,7 @@ export function createUi({ input = process.stdin, output = process.stdout, env =
       const picked = answer
         .split(/[\s,]+/)
         .filter(Boolean)
-        .map((part) => Number.parseInt(part, 10) - 1);
+        .map((part) => (/^\d+$/.test(part) ? Number.parseInt(part, 10) - 1 : -1));
       if (picked.length > 0 && picked.every((index) => Number.isInteger(index) && index >= 0 && index < options.length))
         return [...new Set(picked)].map((index) => options[index].value);
       say(style.yellow(`  Enter numbers from 1 to ${options.length}, such as 1,3.`));
